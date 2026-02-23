@@ -1,0 +1,1062 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🚁 无人机PID控制仿真器</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            height: 100vh;
+            overflow: hidden;
+            padding: 10px;
+            color: #fff;
+        }
+        
+        h1 {
+            text-align: center;
+            margin-bottom: 8px;
+            font-size: 1.3em;
+            text-shadow: 0 0 20px rgba(100, 200, 255, 0.5);
+        }
+        
+        .container {
+            max-width: 1600px;
+            margin: 0 auto;
+            height: calc(100vh - 45px);
+        }
+        
+        .main-content {
+            display: grid;
+            grid-template-columns: 220px 1fr 220px;
+            gap: 12px;
+            height: 100%;
+        }
+        
+        .side-panel {
+            background: rgba(255, 255, 255, 0.08);
+            border-radius: 12px;
+            padding: 12px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            display: flex;
+            flex-direction: column;
+        }
+        
+        .center-area {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            height: 100%;
+        }
+        
+        .animation-container {
+            flex: 1.2;
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 10px;
+            padding: 10px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            display: flex;
+            flex-direction: column;
+            min-height: 0;
+        }
+        
+        .charts-row {
+            flex: 1;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            min-height: 0;
+        }
+        
+        .chart-container {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 10px;
+            padding: 8px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            display: flex;
+            flex-direction: column;
+            min-height: 0;
+        }
+        
+        .chart-title {
+            font-size: 12px;
+            font-weight: bold;
+            margin-bottom: 6px;
+            color: #64b5f6;
+            flex-shrink: 0;
+        }
+        
+        .canvas-wrapper {
+            flex: 1;
+            min-height: 0;
+            position: relative;
+        }
+        
+        canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            border-radius: 6px;
+            background: #0a0a15;
+        }
+        
+        .section-title {
+            font-size: 13px;
+            font-weight: bold;
+            margin: 10px 0 6px 0;
+            padding-bottom: 4px;
+            border-bottom: 2px solid;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+        
+        .section-title:first-child {
+            margin-top: 0;
+        }
+        
+        .section-title.altitude { border-color: #4fc3f7; color: #4fc3f7; }
+        .section-title.target { border-color: #ffb74d; color: #ffb74d; }
+        .section-title.presets { border-color: #81c784; color: #81c784; }
+        
+        .slider-group {
+            margin: 8px 0;
+        }
+        
+        .slider-label {
+            display: flex;
+            justify-content: space-between;
+            font-size: 11px;
+            margin-bottom: 3px;
+        }
+        
+        .slider-value {
+            background: rgba(255, 255, 255, 0.15);
+            padding: 1px 6px;
+            border-radius: 3px;
+            font-family: monospace;
+            min-width: 40px;
+            text-align: center;
+            font-size: 11px;
+        }
+        
+        input[type="range"] {
+            width: 100%;
+            height: 5px;
+            border-radius: 3px;
+            background: rgba(255, 255, 255, 0.2);
+            outline: none;
+            -webkit-appearance: none;
+        }
+        
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+            cursor: pointer;
+        }
+        
+        .slider-kp::-webkit-slider-thumb { background: #ff7043; }
+        .slider-ki::-webkit-slider-thumb { background: #66bb6a; }
+        .slider-kd::-webkit-slider-thumb { background: #42a5f5; }
+        .slider-target::-webkit-slider-thumb { background: #ffca28; }
+        
+        .preset-buttons {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 5px;
+            margin-top: 6px;
+        }
+        
+        .preset-btn {
+            padding: 7px 5px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 10px;
+            font-weight: bold;
+            transition: all 0.3s;
+        }
+        
+        .preset-btn:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 3px 10px rgba(0, 0, 0, 0.3);
+        }
+        
+        .btn-under { background: linear-gradient(135deg, #ff8a65, #ff5722); color: white; }
+        .btn-good { background: linear-gradient(135deg, #81c784, #4caf50); color: white; }
+        .btn-over { background: linear-gradient(135deg, #64b5f6, #2196f3); color: white; }
+        .btn-osc { background: linear-gradient(135deg, #ffb74d, #ff9800); color: white; }
+        .btn-ponly { background: linear-gradient(135deg, #ba68c8, #9c27b0); color: white; }
+        .btn-reset { background: linear-gradient(135deg, #90a4ae, #607d8b); color: white; }
+        
+        .trajectory-buttons {
+            display: flex;
+            gap: 4px;
+            margin-top: 6px;
+        }
+        
+        .traj-btn {
+            flex: 1;
+            padding: 6px;
+            border: 2px solid rgba(255, 255, 255, 0.3);
+            background: transparent;
+            color: white;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 10px;
+            transition: all 0.3s;
+        }
+        
+        .traj-btn.active {
+            background: rgba(255, 193, 7, 0.3);
+            border-color: #ffc107;
+        }
+        
+        .traj-btn:hover {
+            background: rgba(255, 255, 255, 0.1);
+        }
+        
+        .metrics-box {
+            background: rgba(0, 0, 0, 0.3);
+            border-radius: 6px;
+            padding: 8px;
+            margin-top: 10px;
+        }
+        
+        .metrics-title {
+            font-size: 12px;
+            font-weight: bold;
+            color: #ffd54f;
+            margin-bottom: 6px;
+        }
+        
+        .metric-row {
+            display: flex;
+            justify-content: space-between;
+            font-size: 10px;
+            padding: 3px 0;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        
+        .metric-value {
+            font-family: monospace;
+            color: #80cbc4;
+        }
+        
+        .play-controls {
+            margin-top: 10px;
+        }
+        
+        .play-btn {
+            width: 100%;
+            padding: 10px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 12px;
+            font-weight: bold;
+            transition: all 0.3s;
+            background: linear-gradient(135deg, #26c6da, #00acc1);
+            color: white;
+        }
+        
+        .play-btn:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 4px 15px rgba(0, 172, 193, 0.4);
+        }
+        
+        .legend {
+            display: flex;
+            gap: 12px;
+            margin-top: 5px;
+            font-size: 10px;
+            flex-shrink: 0;
+        }
+        
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+        
+        .legend-color {
+            width: 12px;
+            height: 3px;
+            border-radius: 2px;
+        }
+        
+        .info-box {
+            background: rgba(0, 0, 0, 0.2);
+            border-radius: 6px;
+            padding: 8px;
+            margin-top: auto;
+        }
+        
+        .info-title {
+            font-size: 11px;
+            font-weight: bold;
+            color: #90caf9;
+            margin-bottom: 5px;
+        }
+        
+        .info-text {
+            font-size: 10px;
+            color: rgba(255, 255, 255, 0.7);
+            line-height: 1.4;
+        }
+        
+        .info-text b {
+            color: #fff;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🚁 无人机高度PID控制仿真器</h1>
+        
+        <div class="main-content">
+            <!-- 左侧面板 - PID参数 -->
+            <div class="side-panel">
+                <div class="section-title altitude">🎚️ PID参数</div>
+                
+                <div class="slider-group">
+                    <div class="slider-label">
+                        <span>Kp (比例)</span>
+                        <span class="slider-value" id="kpValue">5.0</span>
+                    </div>
+                    <input type="range" id="kpSlider" class="slider-kp" min="0" max="20" step="0.1" value="5">
+                </div>
+                
+                <div class="slider-group">
+                    <div class="slider-label">
+                        <span>Ki (积分)</span>
+                        <span class="slider-value" id="kiValue">0.5</span>
+                    </div>
+                    <input type="range" id="kiSlider" class="slider-ki" min="0" max="5" step="0.1" value="0.5">
+                </div>
+                
+                <div class="slider-group">
+                    <div class="slider-label">
+                        <span>Kd (微分)</span>
+                        <span class="slider-value" id="kdValue">3.0</span>
+                    </div>
+                    <input type="range" id="kdSlider" class="slider-kd" min="0" max="10" step="0.1" value="3">
+                </div>
+                
+                <div class="section-title target">🎯 目标设定</div>
+                
+                <div class="slider-group">
+                    <div class="slider-label">
+                        <span>目标高度 (m)</span>
+                        <span class="slider-value" id="targetValue">5.0</span>
+                    </div>
+                    <input type="range" id="targetSlider" class="slider-target" min="1" max="10" step="0.5" value="5">
+                </div>
+                
+                <div style="margin-top:8px; font-size:11px; color:#78909c;">轨迹模式:</div>
+                <div class="trajectory-buttons">
+                    <button class="traj-btn active" data-mode="step">阶跃</button>
+                    <button class="traj-btn" data-mode="sine">正弦</button>
+                    <button class="traj-btn" data-mode="square">方波</button>
+                </div>
+                
+                <div class="play-controls">
+                    <button class="play-btn" id="startBtn" onclick="toggleSimulation()">▶️ 开始仿真</button>
+                </div>
+                
+                <div class="metrics-box">
+                    <div class="metrics-title">📊 性能指标</div>
+                    <div class="metric-row">
+                        <span>上升时间</span>
+                        <span class="metric-value" id="riseTime">--</span>
+                    </div>
+                    <div class="metric-row">
+                        <span>超调量</span>
+                        <span class="metric-value" id="overshoot">--</span>
+                    </div>
+                    <div class="metric-row">
+                        <span>调节时间</span>
+                        <span class="metric-value" id="settlingTime">--</span>
+                    </div>
+                    <div class="metric-row">
+                        <span>稳态误差</span>
+                        <span class="metric-value" id="steadyError">--</span>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- 中间区域 -->
+            <div class="center-area">
+                <!-- 上部：无人机动画 -->
+                <div class="animation-container">
+                    <div class="chart-title">📍 无人机高度实时动画</div>
+                    <div class="canvas-wrapper">
+                        <canvas id="animationCanvas"></canvas>
+                    </div>
+                </div>
+                
+                <!-- 下部：两个曲线图左右排列 -->
+                <div class="charts-row">
+                    <div class="chart-container">
+                        <div class="chart-title">📈 高度响应曲线</div>
+                        <div class="canvas-wrapper">
+                            <canvas id="altitudeCanvas"></canvas>
+                        </div>
+                        <div class="legend">
+                            <span class="legend-item"><span class="legend-color" style="background:#ff5252"></span>目标</span>
+                            <span class="legend-item"><span class="legend-color" style="background:#448aff"></span>实际</span>
+                            <span class="legend-item"><span class="legend-color" style="background:rgba(76,175,80,0.4)"></span>±2%</span>
+                        </div>
+                    </div>
+                    
+                    <div class="chart-container">
+                        <div class="chart-title">🔧 PID控制分量</div>
+                        <div class="canvas-wrapper">
+                            <canvas id="pidCanvas"></canvas>
+                        </div>
+                        <div class="legend">
+                            <span class="legend-item"><span class="legend-color" style="background:#ff7043"></span>P</span>
+                            <span class="legend-item"><span class="legend-color" style="background:#66bb6a"></span>I</span>
+                            <span class="legend-item"><span class="legend-color" style="background:#42a5f5"></span>D</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- 右侧面板 - 预设 + 提示 -->
+            <div class="side-panel">
+                <div class="section-title presets">⚡ 快速预设</div>
+                
+                <div class="preset-buttons">
+                    <button class="preset-btn btn-under" onclick="setPreset('under')">欠阻尼</button>
+                    <button class="preset-btn btn-good" onclick="setPreset('good')">良好</button>
+                    <button class="preset-btn btn-over" onclick="setPreset('over')">过阻尼</button>
+                    <button class="preset-btn btn-osc" onclick="setPreset('osc')">振荡</button>
+                    <button class="preset-btn btn-ponly" onclick="setPreset('ponly')">纯P</button>
+                    <button class="preset-btn btn-reset" onclick="setPreset('reset')">重置</button>
+                </div>
+                
+                <div class="info-box" style="margin-top:15px;">
+                    <div class="info-title">💡 PID调参指南</div>
+                    <div class="info-text">
+                        <b>Kp 比例项：</b><br>
+                        增大→响应快，过大会振荡<br><br>
+                        <b>Ki 积分项：</b><br>
+                        消除稳态误差，增大超调<br><br>
+                        <b>Kd 微分项：</b><br>
+                        预测变化，抑制振荡<br><br>
+                        <b>调参步骤：</b><br>
+                        1. 先调Kp到临界振荡<br>
+                        2. 加Kd抑制振荡<br>
+                        3. 加Ki消除误差
+                    </div>
+                </div>
+                
+                <div class="info-box">
+                    <div class="info-title">📋 预设说明</div>
+                    <div class="info-text">
+                        <b>欠阻尼:</b> 响应快但超调大<br>
+                        <b>良好:</b> 平衡的参数<br>
+                        <b>过阻尼:</b> 响应慢无超调<br>
+                        <b>振荡:</b> 参数过大不稳定<br>
+                        <b>纯P:</b> 仅比例控制
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ========== 仿真参数 ==========
+        const config = {
+            mass: 1.0,
+            gravity: 9.81,
+            dragCoeff: 0.1,
+            maxThrust: 25.0,
+            dt: 0.02,
+            totalTime: 10.0
+        };
+
+        let pid = {
+            kp: 5.0,
+            ki: 0.5,
+            kd: 3.0,
+            target: 5.0,
+            mode: 'step'
+        };
+
+        let simState = {
+            running: false,
+            time: 0,
+            z: 0,
+            vz: 0,
+            integral: 0,
+            prevError: 0,
+            history: {
+                time: [], z: [], target: [],
+                error: [], p: [], i: [], d: []
+            }
+        };
+
+        let animationId = null;
+
+        // ========== Canvas设置 ==========
+        const canvases = {
+            animation: document.getElementById('animationCanvas'),
+            altitude: document.getElementById('altitudeCanvas'),
+            pid: document.getElementById('pidCanvas')
+        };
+
+        const contexts = {};
+        
+        function resizeCanvases() {
+            for (let key in canvases) {
+                const canvas = canvases[key];
+                const wrapper = canvas.parentElement;
+                const rect = wrapper.getBoundingClientRect();
+                canvas.width = rect.width;
+                canvas.height = rect.height;
+                contexts[key] = canvas.getContext('2d');
+            }
+            drawAll();
+        }
+
+        // ========== 滑块事件 ==========
+        document.getElementById('kpSlider').addEventListener('input', function() {
+            pid.kp = parseFloat(this.value);
+            document.getElementById('kpValue').textContent = pid.kp.toFixed(1);
+            resetSimulation();
+        });
+
+        document.getElementById('kiSlider').addEventListener('input', function() {
+            pid.ki = parseFloat(this.value);
+            document.getElementById('kiValue').textContent = pid.ki.toFixed(1);
+            resetSimulation();
+        });
+
+        document.getElementById('kdSlider').addEventListener('input', function() {
+            pid.kd = parseFloat(this.value);
+            document.getElementById('kdValue').textContent = pid.kd.toFixed(1);
+            resetSimulation();
+        });
+
+        document.getElementById('targetSlider').addEventListener('input', function() {
+            pid.target = parseFloat(this.value);
+            document.getElementById('targetValue').textContent = pid.target.toFixed(1);
+            resetSimulation();
+        });
+
+        document.querySelectorAll('.traj-btn').forEach(btn => {
+            btn.addEventListener('click', function() {
+                document.querySelectorAll('.traj-btn').forEach(b => b.classList.remove('active'));
+                this.classList.add('active');
+                pid.mode = this.dataset.mode;
+                resetSimulation();
+            });
+        });
+
+        // ========== 预设 ==========
+        function setPreset(type) {
+            const presets = {
+                under: { kp: 12, ki: 2.0, kd: 1.0 },
+                good: { kp: 5, ki: 0.5, kd: 3.0 },
+                over: { kp: 2, ki: 0.1, kd: 8.0 },
+                osc: { kp: 18, ki: 3.0, kd: 0.3 },
+                ponly: { kp: 5, ki: 0, kd: 0 },
+                reset: { kp: 5, ki: 0.5, kd: 3.0, target: 5 }
+            };
+
+            const p = presets[type];
+            
+            if (p.kp !== undefined) {
+                pid.kp = p.kp;
+                document.getElementById('kpSlider').value = p.kp;
+                document.getElementById('kpValue').textContent = p.kp.toFixed(1);
+            }
+            if (p.ki !== undefined) {
+                pid.ki = p.ki;
+                document.getElementById('kiSlider').value = p.ki;
+                document.getElementById('kiValue').textContent = p.ki.toFixed(1);
+            }
+            if (p.kd !== undefined) {
+                pid.kd = p.kd;
+                document.getElementById('kdSlider').value = p.kd;
+                document.getElementById('kdValue').textContent = p.kd.toFixed(1);
+            }
+            if (p.target !== undefined) {
+                pid.target = p.target;
+                document.getElementById('targetSlider').value = p.target;
+                document.getElementById('targetValue').textContent = p.target.toFixed(1);
+            }
+            
+            resetSimulation();
+        }
+
+        // ========== 仿真核心 ==========
+        function getTarget(t) {
+            if (pid.mode === 'sine') {
+                return pid.target + 2 * Math.sin(0.8 * t);
+            } else if (pid.mode === 'square') {
+                const period = 4;
+                return ((t % period) < period / 2) ? pid.target : pid.target - 2;
+            }
+            return pid.target;
+        }
+
+        function simulateStep() {
+            const t = simState.time;
+            const target = getTarget(t);
+
+            const error = target - simState.z;
+            simState.integral += error * config.dt;
+            simState.integral = Math.max(-10, Math.min(10, simState.integral));
+            const derivative = (error - simState.prevError) / config.dt;
+
+            const pTerm = pid.kp * error;
+            const iTerm = pid.ki * simState.integral;
+            const dTerm = pid.kd * derivative;
+
+            let thrust = pTerm + iTerm + dTerm + config.mass * config.gravity;
+            thrust = Math.max(0, Math.min(config.maxThrust, thrust));
+
+            const acceleration = (thrust - config.mass * config.gravity - config.dragCoeff * simState.vz) / config.mass;
+            simState.vz += acceleration * config.dt;
+            simState.z += simState.vz * config.dt;
+
+            if (simState.z < 0) {
+                simState.z = 0;
+                simState.vz = Math.max(0, simState.vz);
+            }
+
+            simState.history.time.push(t);
+            simState.history.z.push(simState.z);
+            simState.history.target.push(target);
+            simState.history.error.push(error);
+            simState.history.p.push(pTerm);
+            simState.history.i.push(iTerm);
+            simState.history.d.push(dTerm);
+
+            simState.prevError = error;
+            simState.time += config.dt;
+        }
+
+        function resetSimulation() {
+            simState = {
+                running: false,
+                time: 0,
+                z: 0,
+                vz: 0,
+                integral: 0,
+                prevError: 0,
+                history: {
+                    time: [], z: [], target: [],
+                    error: [], p: [], i: [], d: []
+                }
+            };
+            document.getElementById('startBtn').textContent = '▶️ 开始仿真';
+            if (animationId) {
+                cancelAnimationFrame(animationId);
+                animationId = null;
+            }
+            clearAllCanvases();
+            updateMetrics();
+        }
+
+        function toggleSimulation() {
+            if (simState.running) {
+                simState.running = false;
+                document.getElementById('startBtn').textContent = '▶️ 继续';
+            } else {
+                if (simState.time >= config.totalTime) {
+                    resetSimulation();
+                }
+                simState.running = true;
+                document.getElementById('startBtn').textContent = '⏸️ 暂停';
+                runSimulation();
+            }
+        }
+
+        function runSimulation() {
+            if (!simState.running) return;
+
+            for (let i = 0; i < 2; i++) {
+                if (simState.time < config.totalTime) {
+                    simulateStep();
+                }
+            }
+
+            drawAll();
+            updateMetrics();
+
+            if (simState.time < config.totalTime) {
+                animationId = requestAnimationFrame(runSimulation);
+            } else {
+                simState.running = false;
+                document.getElementById('startBtn').textContent = '🔄 重新开始';
+            }
+        }
+
+        // ========== 绘图函数 ==========
+        function clearAllCanvases() {
+            for (let key in contexts) {
+                const ctx = contexts[key];
+                const canvas = canvases[key];
+                if (ctx && canvas) {
+                    ctx.fillStyle = '#0a0a15';
+                    ctx.fillRect(0, 0, canvas.width, canvas.height);
+                }
+            }
+        }
+
+        function drawGrid(ctx, canvas) {
+            ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+            ctx.lineWidth = 1;
+
+            for (let i = 0; i <= 10; i++) {
+                const x = (i / 10) * canvas.width;
+                ctx.beginPath();
+                ctx.moveTo(x, 0);
+                ctx.lineTo(x, canvas.height);
+                ctx.stroke();
+            }
+
+            for (let i = 0; i <= 5; i++) {
+                const y = (i / 5) * canvas.height;
+                ctx.beginPath();
+                ctx.moveTo(0, y);
+                ctx.lineTo(canvas.width, y);
+                ctx.stroke();
+            }
+        }
+
+        function drawLine(ctx, canvas, timeData, data, yRange, color, lineWidth = 2) {
+            if (data.length < 2) return;
+
+            ctx.strokeStyle = color;
+            ctx.lineWidth = lineWidth;
+            ctx.beginPath();
+
+            const xScale = canvas.width / config.totalTime;
+            const yScale = canvas.height / (yRange[1] - yRange[0]);
+
+            for (let i = 0; i < data.length; i++) {
+                const x = timeData[i] * xScale;
+                const y = canvas.height - (data[i] - yRange[0]) * yScale;
+
+                if (i === 0) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+            }
+            ctx.stroke();
+        }
+
+        function drawAnimation() {
+            const ctx = contexts.animation;
+            const canvas = canvases.animation;
+            if (!ctx) return;
+
+            ctx.fillStyle = '#0a0a15';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            const h = simState.history;
+            const maxZ = Math.max(pid.target + 3, 12);
+            const groundY = canvas.height - 25;
+            const topMargin = 15;
+            const scaleHeight = groundY - topMargin;
+            
+            // 刻度
+            ctx.fillStyle = 'rgba(255,255,255,0.4)';
+            ctx.font = '10px monospace';
+            ctx.textAlign = 'left';
+            for (let i = 0; i <= maxZ; i += 2) {
+                const y = groundY - (i / maxZ) * scaleHeight;
+                ctx.fillText(i + 'm', 5, y + 3);
+                ctx.strokeStyle = 'rgba(255,255,255,0.1)';
+                ctx.beginPath();
+                ctx.moveTo(28, y);
+                ctx.lineTo(canvas.width - 10, y);
+                ctx.stroke();
+            }
+
+            // 地面
+            ctx.fillStyle = '#3e2723';
+            ctx.fillRect(0, groundY, canvas.width, canvas.height - groundY);
+            
+            ctx.strokeStyle = '#4caf50';
+            ctx.lineWidth = 1;
+            for (let i = 28; i < canvas.width - 10; i += 8) {
+                ctx.beginPath();
+                ctx.moveTo(i, groundY);
+                ctx.lineTo(i + 2, groundY - 4);
+                ctx.stroke();
+            }
+
+            // 目标线
+            const currentTarget = h.target.length > 0 ? h.target[h.target.length - 1] : pid.target;
+            const targetY = groundY - (currentTarget / maxZ) * scaleHeight;
+            ctx.strokeStyle = '#ff5252';
+            ctx.lineWidth = 2;
+            ctx.setLineDash([8, 4]);
+            ctx.beginPath();
+            ctx.moveTo(28, targetY);
+            ctx.lineTo(canvas.width - 10, targetY);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            
+            ctx.fillStyle = '#ff5252';
+            ctx.font = '11px sans-serif';
+            ctx.textAlign = 'right';
+            ctx.fillText(`目标: ${currentTarget.toFixed(1)}m`, canvas.width - 15, targetY - 5);
+
+            // 轨迹
+            if (h.z.length > 1) {
+                const trailLength = Math.min(h.z.length, 80);
+                const startIdx = h.z.length - trailLength;
+                
+                for (let i = startIdx + 1; i < h.z.length; i++) {
+                    const alpha = (i - startIdx) / trailLength;
+                    ctx.strokeStyle = `rgba(68, 138, 255, ${alpha * 0.6})`;
+                    ctx.lineWidth = 2;
+                    
+                    const x1 = canvas.width / 2 + (i - 1 - startIdx - trailLength/2) * 3;
+                    const y1 = groundY - (h.z[i-1] / maxZ) * scaleHeight;
+                    const x2 = canvas.width / 2 + (i - startIdx - trailLength/2) * 3;
+                    const y2 = groundY - (h.z[i] / maxZ) * scaleHeight;
+                    
+                    ctx.beginPath();
+                    ctx.moveTo(x1, y1);
+                    ctx.lineTo(x2, y2);
+                    ctx.stroke();
+                }
+            }
+
+            // 无人机
+            const droneX = canvas.width / 2;
+            const droneY = groundY - (simState.z / maxZ) * scaleHeight;
+            drawDrone(ctx, droneX, droneY);
+
+            // 信息
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+            ctx.font = '12px monospace';
+            ctx.textAlign = 'right';
+            ctx.fillText(`时间: ${simState.time.toFixed(1)}s`, canvas.width - 15, 18);
+            ctx.fillText(`高度: ${simState.z.toFixed(2)}m`, canvas.width - 15, 33);
+            ctx.fillText(`速度: ${simState.vz.toFixed(2)}m/s`, canvas.width - 15, 48);
+        }
+
+        function drawDrone(ctx, x, y) {
+            // 机身
+            ctx.strokeStyle = '#fff';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(x - 22, y);
+            ctx.lineTo(x + 22, y);
+            ctx.stroke();
+
+            // 支架
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(x - 22, y);
+            ctx.lineTo(x - 22, y - 8);
+            ctx.moveTo(x + 22, y);
+            ctx.lineTo(x + 22, y - 8);
+            ctx.stroke();
+
+            // 旋翼
+            const rotorOffset = (Date.now() / 30) % 20;
+            ctx.strokeStyle = '#f44336';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(x - 32 + rotorOffset % 10, y - 8);
+            ctx.lineTo(x - 12 - rotorOffset % 10, y - 8);
+            ctx.stroke();
+
+            ctx.strokeStyle = '#2196f3';
+            ctx.beginPath();
+            ctx.moveTo(x + 12 + rotorOffset % 10, y - 8);
+            ctx.lineTo(x + 32 - rotorOffset % 10, y - 8);
+            ctx.stroke();
+
+            // 中心
+            ctx.beginPath();
+            ctx.arc(x, y, 4, 0, Math.PI * 2);
+            ctx.fillStyle = '#ffeb3b';
+            ctx.fill();
+            
+            // 起落架
+            ctx.strokeStyle = '#666';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(x - 12, y);
+            ctx.lineTo(x - 15, y + 7);
+            ctx.moveTo(x + 12, y);
+            ctx.lineTo(x + 15, y + 7);
+            ctx.stroke();
+        }
+
+        function drawAltitude() {
+            const ctx = contexts.altitude;
+            const canvas = canvases.altitude;
+            if (!ctx) return;
+
+            ctx.fillStyle = '#0a0a15';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            const h = simState.history;
+            drawGrid(ctx, canvas);
+            
+            if (h.time.length < 2) return;
+
+            const yMin = 0;
+            const yMax = Math.max(pid.target + 3, Math.max(...h.z) + 1, Math.max(...h.target) + 1);
+            const yRange = [yMin, yMax];
+
+            // ±2%带
+            const yScale = canvas.height / (yRange[1] - yRange[0]);
+            const bandTop = canvas.height - (pid.target * 1.02 - yRange[0]) * yScale;
+            const bandBottom = canvas.height - (pid.target * 0.98 - yRange[0]) * yScale;
+            ctx.fillStyle = 'rgba(76, 175, 80, 0.2)';
+            ctx.fillRect(0, bandTop, canvas.width, bandBottom - bandTop);
+
+            drawLine(ctx, canvas, h.time, h.target, yRange, '#ff5252', 2);
+            drawLine(ctx, canvas, h.time, h.z, yRange, '#448aff', 2.5);
+
+            // 标签
+            ctx.fillStyle = 'rgba(255,255,255,0.5)';
+            ctx.font = '9px monospace';
+            ctx.textAlign = 'left';
+            ctx.fillText('0', 2, canvas.height - 2);
+            ctx.fillText(yMax.toFixed(0) + 'm', 2, 10);
+            ctx.textAlign = 'right';
+            ctx.fillText(config.totalTime + 's', canvas.width - 2, canvas.height - 2);
+        }
+
+        function drawPid() {
+            const ctx = contexts.pid;
+            const canvas = canvases.pid;
+            if (!ctx) return;
+
+            ctx.fillStyle = '#0a0a15';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            const h = simState.history;
+            drawGrid(ctx, canvas);
+            
+            if (h.time.length < 2) return;
+
+            const allVals = [...h.p, ...h.i, ...h.d];
+            const absMax = Math.max(...allVals.map(Math.abs), 1);
+            const yRange = [-absMax * 1.1, absMax * 1.1];
+
+            // 零线
+            ctx.strokeStyle = 'rgba(255,255,255,0.3)';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(0, canvas.height / 2);
+            ctx.lineTo(canvas.width, canvas.height / 2);
+            ctx.stroke();
+
+            drawLine(ctx, canvas, h.time, h.p, yRange, '#ff7043', 2);
+            drawLine(ctx, canvas, h.time, h.i, yRange, '#66bb6a', 2);
+            drawLine(ctx, canvas, h.time, h.d, yRange, '#42a5f5', 2);
+
+            // 标签
+            ctx.fillStyle = 'rgba(255,255,255,0.5)';
+            ctx.font = '9px monospace';
+            ctx.textAlign = 'left';
+            ctx.fillText('+' + absMax.toFixed(0), 2, 10);
+            ctx.fillText('-' + absMax.toFixed(0), 2, canvas.height - 2);
+            ctx.fillText('0', 2, canvas.height / 2 - 2);
+        }
+
+        function drawAll() {
+            drawAnimation();
+            drawAltitude();
+            drawPid();
+        }
+
+        // ========== 性能指标 ==========
+        function updateMetrics() {
+            const h = simState.history;
+            if (h.time.length < 10) {
+                document.getElementById('riseTime').textContent = '--';
+                document.getElementById('overshoot').textContent = '--';
+                document.getElementById('settlingTime').textContent = '--';
+                document.getElementById('steadyError').textContent = '--';
+                return;
+            }
+
+            const target = pid.target;
+
+            let riseTime = '--';
+            let t10 = null, t90 = null;
+            for (let i = 0; i < h.z.length; i++) {
+                if (h.z[i] >= 0.1 * target && t10 === null) t10 = h.time[i];
+                if (h.z[i] >= 0.9 * target && t10 !== null) {
+                    t90 = h.time[i];
+                    break;
+                }
+            }
+            if (t10 !== null && t90 !== null) {
+                riseTime = (t90 - t10).toFixed(2) + 's';
+            }
+
+            const maxZ = Math.max(...h.z);
+            const overshoot = target > 0 ? Math.max(0, ((maxZ - target) / target) * 100).toFixed(1) + '%' : '--';
+
+            let settlingTime = '--';
+            const band = 0.02 * target;
+            for (let i = h.z.length - 1; i >= 0; i--) {
+                if (Math.abs(h.z[i] - h.target[i]) > band) {
+                    if (i + 1 < h.time.length) {
+                        settlingTime = h.time[i + 1].toFixed(2) + 's';
+                    }
+                    break;
+                }
+            }
+
+            const n = Math.min(50, Math.floor(h.z.length * 0.2));
+            let steadySum = 0;
+            for (let i = h.z.length - n; i < h.z.length; i++) {
+                steadySum += Math.abs(h.z[i] - h.target[i]);
+            }
+            const steadyError = (steadySum / n).toFixed(3) + 'm';
+
+            document.getElementById('riseTime').textContent = riseTime;
+            document.getElementById('overshoot').textContent = overshoot;
+            document.getElementById('settlingTime').textContent = settlingTime;
+            document.getElementById('steadyError').textContent = steadyError;
+        }
+
+        // ========== 初始化 ==========
+        function init() {
+            window.addEventListener('resize', resizeCanvases);
+            
+            setTimeout(() => {
+                resizeCanvases();
+                clearAllCanvases();
+                
+                const ctx = contexts.animation;
+                if (ctx) {
+                    ctx.fillStyle = 'rgba(255,255,255,0.5)';
+                    ctx.font = '16px sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.fillText('点击"开始仿真"按钮启动', canvases.animation.width / 2, canvases.animation.height / 2);
+                }
+            }, 100);
+        }
+
+        init();
+    </script>
+</body>
+</html>
